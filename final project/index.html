@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>Pharmacy PRO System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;700&family=Tajawal:wght@300;400;700&family=Amiri&family=IBM+Plex+Sans+Arabic:wght@300;400;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+    --btnColor:#1976d2;
+    --btnText:#ffffff;
+    --fontColor:#000000;
+    --tableRowOdd: #f9f9f9; 
+    --tableRowEven: #ffffff; 
+    --tableFontSize: 14px;
+    --tableFontWeight: normal;
+    --tableFontStyle: normal;
+    --tableFontFamily: Cairo, Arial;
+}
+
+/* BODY */
+body {
+    margin:0;
+    font-family: Cairo, Arial;
+    background:white;
+    /* NEW: المسافة العلوية تم تعديلها لتصبح 115px (80px Header + 35px Ticker) */
+    padding-top:115px;
+    color:var(--fontColor);
+    transition:0.3s;
+}
+
+/* TICKER - تم تقليل السمك وتغيير اللون */
+#topTicker {
+    position:fixed;
+    top:80px; 
+    left:0; right:0;
+    /* NEW: ارتفاع داخلي أقل */
+    height:25px;
+    /* NEW: لون أزرق متناسق */
+    background:#4d7ea8;
+    color:white;
+    overflow:hidden;
+    white-space:nowrap;
+    /* NEW: تقليل الـ padding الرأسي */
+    padding:5px 10px; 
+    z-index:999999;
+}
+#tickerText {
+    position:absolute;
+    left:100%;
+    animation:scroll 12s linear infinite;
+}
+@keyframes scroll {
+    0%   { left:100%; }
+    100% { left:-100%; }
+}
+
+/* HEADER - أصبح ثابتاً في الأعلى */
+.header {
+    padding:10px 20px;
+    text-align:center;
+    font-size:26px;
+    font-weight:bold;
+    background:#0d3b66; 
+    color:white; 
+    display:flex; 
+    flex-direction:row; 
+    align-items:center;
+    justify-content:flex-start; 
+    gap:15px;
+
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000000; 
+}
+#headerLogo {
+    width:60px; 
+    height:60px;
+    object-fit:cover;
+    border-radius: 5px; 
+    display: none; 
+}
+
+/* BUTTONS */
+button {
+    padding:8px 12px;
+    border-radius:6px;
+    background:var(--btnColor);
+    color:var(--btnText);
+    border:none;
+    cursor:pointer;
+}
+button:hover { opacity:0.85; }
+
+/* TABLE */
+table {
+    width:100%;
+    border-collapse:collapse;
+    display:none;
+}
+/* Improved clarity: Increased padding and row coloring */
+th,td {
+    padding:8px; 
+    border:1px solid #ccc;
+    text-align:right;
+    color: var(--fontColor); 
+    
+    /* Applying Text Styles to cells */
+    font-size: var(--tableFontSize);
+    font-family: var(--tableFontFamily);
+    font-style: var(--tableFontStyle);
+    font-weight: var(--tableFontWeight);
+}
+tr:nth-child(odd) {
+    background-color: var(--tableRowOdd);
+}
+tr:nth-child(even) {
+    background-color: var(--tableRowEven);
+}
+tr:hover {
+    background-color: #e0e0e0 !important; 
+}
+/* Ensure TH are always bold for headers */
+th {
+    font-weight: bold !important; 
+}
+
+
+/* DASHBOARD */
+#dashboard {
+    margin:20px;
+    display:flex;
+    gap:10px;
+    justify-content:center;
+}
+.card {
+    padding:15px;
+    border-radius:8px;
+    width:150px;
+    text-align:center;
+    font-size:18px;
+    color:white;
+    cursor: default; 
+    transition: 0.2s;
+}
+.expired { background:#cc0000; }
+.near    { background:#e6a300; }
+.valid   { background:#1f8d45; }
+
+/* SEARCH & FILTERS */
+#searchContainer {
+    margin:20px;
+    display:flex;
+    gap:10px;
+    justify-content:center;
+    flex-wrap:wrap;
+}
+#searchContainer input[type="text"],
+#searchContainer input[type="date"] {
+    padding:8px;
+    border:1px solid #ccc;
+    border-radius:5px;
+}
+
+/* SETTINGS MODAL */
+#settingsModal {
+    display:none;
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.6);
+    z-index:999999;
+    align-items:center;
+    justify-content:center;
+}
+#settingsBox {
+    background:white;
+    padding:25px;
+    border-radius:10px;
+    width:85%;
+    max-width:700px;
+    color:black;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <img id="headerLogo" alt="شعار الصيدلية"> 
+    <div id="mainHeaderTitle">صيدلية المتحدة ـ 335</div>
+</div>
+
+<div id="topTicker">
+    <div id="tickerText">مرحباً بكم في نظام إدارة الصيدلية المتطور</div>
+</div>
+
+<div style="text-align:center;margin:15px;">
+    <input type="file" id="excelFile" accept=".xlsx,.xls">
+    <button onclick="openSettings()">⚙️ إعدادات متقدمة</button>
+</div>
+
+<div id="dashboard">
+    <div class="card expired">منتهية: <span id="expCount">0</span></div>
+    <div class="card near">قريبة: <span id="nearCount">0</span></div>
+    <div class="card valid">صالحة: <span id="validCount">0</span></div>
+</div>
+
+<div id="searchContainer">
+    <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="ابحث في الجدول...">
+    <label for="dateFrom">من تاريخ الانتهاء:</label>
+    <input type="date" id="dateFrom" onchange="filterTable()">
+    <label for="dateTo">إلى تاريخ الانتهاء:</label>
+    <input type="date" id="dateTo" onchange="filterTable()">
+</div>
+
+<table id="dataTable"></table>
+
+<div style="text-align:center;margin:20px;font-size:14px;color:black;">
+حقوق الملكية © TG Hema
+</div>
+
+<div id="settingsModal">
+ <div id="settingsBox">
+
+    <h3>الإعدادات المتقدمة</h3>
+
+    <label>لون الأزرار:</label>
+    <input type="color" id="btnColorPicker" value="#1976d2"><br><br>
+
+    <label>لون نص الأزرار:</label>
+    <input type="color" id="btnTextColorPicker" value="#ffffff"><br><br>
+
+    <label>لون الخط العام:</label>
+    <input type="color" id="fontColorPicker" value="#000000"><br><br>
+
+    <label>اختيار الخط:</label>
+    <select id="fontSelect">
+        <option value="Cairo">Cairo</option>
+        <option value="Tajawal">Tajawal</option>
+        <option value="Amiri">Amiri</option>
+        <option value="IBM Plex Sans Arabic">IBM Plex Arabic</option>
+    </select><br><br>
+
+    <label>الخلفية:</label>
+    <select id="bgSelect">
+        <option value="white">أبيض</option>
+        <option value="blue">أزرق</option>
+        <option value="purple">بنفسجي</option>
+        <option value="green">أخضر</option>
+        <option value="sunset">غروب</option>
+        <option value="custom">صورة خاصة</option>
+    </select><br><br>
+
+    <label>رفع صورة خلفية:</label>
+    <input type="file" id="bgUpload" accept="image/*"><br><br>
+
+    <label>رفع صورة الشعار (اللوجو):</label>
+    <input type="file" id="logoUpload" accept="image/*"><br><br>
+
+    <label>لون الصفوف الفردية (الجدول):</label>
+    <input type="color" id="rowOddColorPicker" value="#f9f9f9"><br><br>
+    
+    <label>لون الصفوف الزوجية (الجدول):</label>
+    <input type="color" id="rowEvenColorPicker" value="#ffffff"><br><br>
+
+    <hr>
+    <h4>تحكم بخطوط بيانات الجدول</h4>
+    <label>حجم خط الجدول (مثال: 14px):</label>
+    <input type="text" id="tableFontSize" value="14px" style="width:100px;"><br><br>
+
+    <label>نمط خط الجدول:</label>
+    <select id="tableFontStyle">
+        <option value="normal">عادي</option>
+        <option value="bold">عريض (Bold)</option>
+        <option value="italic">مائل (Italic)</option>
+        <option value="bold-italic">عريض ومائل</option>
+    </select><br><br>
+
+    <label>نوع خط الجدول (للحروف الأجنبية):</label>
+    <input type="text" id="tableFontFamily" value="Cairo, Arial" placeholder="مثال: Arial, Tahoma"><br><br>
+    <hr>
+
+    <label>نص الشريط العلوي:</label>
+    <input type="text" id="tickerInput" style="width:100%;"><br><br>
+
+    <button onclick="saveSettings()">حفظ</button>
+    <button onclick="closeSettings()">إغلاق</button>
+ </div>
+</div>
+
+<script>
+let allTableData = []; 
+let tableHeaders = []; 
+
+/* ---------------- Excel Loader ---------------- */
+function loadExcel(file){
+    var reader = new FileReader();
+    reader.onload = function(e){
+        var data = new Uint8Array(e.target.result);
+        var wb = XLSX.read(data, {type:'array'});
+        var sheet = wb.Sheets[wb.SheetNames[0]];
+
+        var rows = XLSX.utils.sheet_to_json(sheet,{header:1, raw:false, dateNF:'yyyy-mm-dd'}); 
+        var rawSheet = XLSX.utils.sheet_to_json(sheet,{header:1, raw:true});
+
+        let processedRows = rows.map((row, rowIndex) => {
+            if (rowIndex === 0) return row;
+            
+            return row.map((cell, cellIndex) => {
+                let header = rows[0] ? rows[0][cellIndex] : '';
+                
+                // استخدام "Expire" لتحديد عمود التاريخ
+                if(String(header).trim() === "Expire" && rawSheet[rowIndex] && rawSheet[rowIndex][cellIndex] !== undefined){
+                    let rawValue = rawSheet[rowIndex][cellIndex];
+                    if(typeof rawValue === 'number'){
+                        let dateObj = XLSX.SSF.parse_date_code(rawValue, {date1904: false});
+                        if(dateObj && !isNaN(dateObj.y)){
+                            return new Date(dateObj.y, dateObj.m-1, dateObj.d); 
+                        }
+                    }
+                }
+                return cell; 
+            });
+        });
+
+        render(processedRows);
+        allTableData = processedRows; 
+        tableHeaders = processedRows.length > 0 ? processedRows[0] : [];
+        filterTable(); 
+    };
+    reader.readAsArrayBuffer(file);
+}
+document.getElementById("excelFile").addEventListener("change", e=>{
+    if(e.target.files.length) loadExcel(e.target.files[0]);
+});
+
+/* ---------------- Table Renderer (Core Function) ---------------- */
+function render(rows){
+    const tbl=document.getElementById("dataTable");
+    tbl.innerHTML="";
+    if(rows.length==0) return;
+
+    // header
+    let tr=document.createElement("tr");
+    rows[0].forEach(h=>{
+        let th=document.createElement("th");
+        th.textContent=h;
+        tr.appendChild(th);
+    });
+    tbl.appendChild(tr);
+
+    // body
+    let expired=0, near=0, valid=0;
+    // استخدام "Expire" لتحديد فهرس عمود التاريخ
+    const expColIndex = rows[0].findIndex(x => String(x).trim() === "Expire");
+
+    for(let i=1;i<rows.length;i++){
+        let r=document.createElement("tr");
+        rows[i].forEach(c=>{
+            let td=document.createElement("td");
+            if(c instanceof Date){
+                td.textContent = c.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
+            } else {
+                td.textContent = c;
+            }
+            r.appendChild(td);
+        });
+
+        // Date Checking for Dashboard
+        if(expColIndex>=0 && rows[i][expColIndex] instanceof Date){
+            let d = rows[i][expColIndex];
+            let now = new Date();
+            d.setHours(0,0,0,0);
+            now.setHours(0,0,0,0);
+            
+            let diff = (d - now) / (1000*60*60*24); 
+
+            if(diff < 0) expired++;
+            else if(diff <= 30) near++; 
+            else valid++;
+        }
+        tbl.appendChild(r);
+    }
+
+    // Update Dashboard
+    document.getElementById("expCount").textContent = expired;
+    document.getElementById("nearCount").textContent = near;
+    document.getElementById("validCount").textContent = valid;
+
+    tbl.style.display=(rows.length > 1) ? "table" : "none";
+}
+
+/* ---------------- Table Filter (Original Simple Filter) ---------------- */
+function filterTable(){
+    if(allTableData.length < 2) {
+        document.getElementById("dataTable").style.display="none";
+        return; 
+    }
+
+    const searchValue = document.getElementById("searchInput").value.toLowerCase();
+    const dateFromValue = document.getElementById("dateFrom").value;
+    const dateToValue = document.getElementById("dateTo").value;
+    
+    let dateFrom = dateFromValue ? new Date(dateFromValue) : null;
+    let dateTo = dateToValue ? new Date(dateToValue) : null;
+
+    if(dateFrom) dateFrom.setHours(0,0,0,0);
+    if(dateTo) dateTo.setHours(23,59,59,999);
+
+    // استخدام "Expire" لتحديد فهرس عمود التاريخ
+    const expColIndex = tableHeaders.findIndex(x => String(x).trim() === "Expire");
+
+    const filteredRows = [allTableData[0]].concat(
+        allTableData.slice(1).filter(row => {
+            const textMatch = row.some(cell => {
+                if(cell instanceof Date) {
+                    return cell.toLocaleDateString('ar-EG').includes(searchValue);
+                }
+                return String(cell).toLowerCase().includes(searchValue);
+            });
+
+            let dateMatch = true;
+            if (expColIndex >= 0 && row[expColIndex] instanceof Date) {
+                let expiryDate = row[expColIndex];
+                
+                let currentExpiryStartOfDay = new Date(expiryDate);
+                currentExpiryStartOfDay.setHours(0,0,0,0);
+                
+                if (dateFrom && currentExpiryStartOfDay < dateFrom) {
+                    dateMatch = false;
+                }
+                if (dateTo && expiryDate > dateTo) {
+                    dateMatch = false;
+                }
+            } 
+            
+            return textMatch && dateMatch; 
+        })
+    );
+
+    render(filteredRows);
+}
+
+
+/* ---------------- Settings UI & Apply Settings ---------------- */
+function openSettings(){
+    document.getElementById("settingsModal").style.display="flex";
+
+    // load saved
+    document.getElementById("btnColorPicker").value = localStorage.getItem("btnColor") || "#1976d2";
+    document.getElementById("btnTextColorPicker").value = localStorage.getItem("btnText") || "#ffffff";
+    document.getElementById("fontColorPicker").value = localStorage.getItem("fontColor") || "#000000";
+    document.getElementById("fontSelect").value = localStorage.getItem("font") || "Cairo";
+    document.getElementById("bgSelect").value = localStorage.getItem("bg") || "white";
+    document.getElementById("tickerInput").value = localStorage.getItem("ticker") || "مرحباً بكم في نظام إدارة الصيدلية المتطور";
+    
+    // Load Table Colors
+    document.getElementById("rowOddColorPicker").value = localStorage.getItem("tableRowOdd") || "#f9f9f9";
+    document.getElementById("rowEvenColorPicker").value = localStorage.getItem("tableRowEven") || "#ffffff";
+
+    // Load Table Text Settings
+    document.getElementById("tableFontSize").value = localStorage.getItem("tableFontSize") || "14px";
+    document.getElementById("tableFontStyle").value = localStorage.getItem("tableFontStyle") || "normal";
+    document.getElementById("tableFontFamily").value = localStorage.getItem("tableFontFamily") || "Cairo, Arial";
+}
+function closeSettings(){
+    document.getElementById("settingsModal").style.display="none";
+}
+
+function saveSettings(){
+    localStorage.setItem("btnColor", document.getElementById("btnColorPicker").value);
+    localStorage.setItem("btnText", document.getElementById("btnTextColorPicker").value);
+    localStorage.setItem("fontColor", document.getElementById("fontColorPicker").value);
+    localStorage.setItem("font", document.getElementById("fontSelect").value);
+    localStorage.setItem("bg", document.getElementById("bgSelect").value);
+    localStorage.setItem("ticker", document.getElementById("tickerInput").value);
+
+    // Save Table Colors
+    localStorage.setItem("tableRowOdd", document.getElementById("rowOddColorPicker").value);
+    localStorage.setItem("tableRowEven", document.getElementById("rowEvenColorPicker").value);
+    
+    // Save Table Text Settings
+    localStorage.setItem("tableFontSize", document.getElementById("tableFontSize").value);
+    localStorage.setItem("tableFontStyle", document.getElementById("tableFontStyle").value);
+    localStorage.setItem("tableFontFamily", document.getElementById("tableFontFamily").value);
+
+    // Custom Background Upload
+    let bgFile = document.getElementById("bgUpload").files[0];
+    if(bgFile){
+        let r=new FileReader();
+        r.onload = ev=>{
+            localStorage.setItem("customBG", ev.target.result);
+            localStorage.setItem("bg","custom");
+            applySettings();
+        };
+        r.readAsDataURL(bgFile);
+    } 
+
+    // Logo Upload
+    let logoFile = document.getElementById("logoUpload").files[0];
+    if(logoFile){
+        let r=new FileReader();
+        r.onload = ev=>{
+            localStorage.setItem("logoImage", ev.target.result);
+            applySettings();
+        };
+        r.readAsDataURL(logoFile);
+    } 
+    
+    closeSettings();
+    alert("تم حفظ الإعدادات");
+}
+
+function applySettings(){
+    let bg = localStorage.getItem("bg") || "white";
+    let bc = localStorage.getItem("btnColor") || "#1976d2";
+    let bt = localStorage.getItem("btnText") || "#ffffff";
+    let fc = localStorage.getItem("fontColor") || "#000000";
+    let ft = localStorage.getItem("font") || "Cairo";
+    let tk = localStorage.getItem("ticker") || "مرحباً بكم في نظام إدارة الصيدلية المتطور";
+    let trOdd = localStorage.getItem("tableRowOdd") || "#f9f9f9";
+    let trEven = localStorage.getItem("tableRowEven") || "#ffffff";
+    
+    // Load Table Text Styles
+    let tfSize = localStorage.getItem("tableFontSize") || "14px";
+    let tfStyleSetting = localStorage.getItem("tableFontStyle") || "normal";
+    let tfFamily = localStorage.getItem("tableFontFamily") || "Cairo, Arial";
+    
+    // Map font style setting to CSS font-weight and font-style
+    let tfWeight = 'normal';
+    let tfStyle = 'normal';
+    if (tfStyleSetting.includes('bold')) {
+        tfWeight = 'bold';
+    }
+    if (tfStyleSetting.includes('italic')) {
+        tfStyle = 'italic';
+    }
+
+
+    // background
+    if(bg==="white") document.body.style.background = "white";
+    else if(bg==="blue") document.body.style.background = "linear-gradient(135deg,#0a2a43,#105b8c,#1e90ff)";
+    else if(bg==="purple") document.body.style.background = "linear-gradient(135deg,#330867,#7a00ff,#c77dff)";
+    else if(bg==="green") document.body.style.background = "linear-gradient(135deg,#0b3d20,#1e824c,#27ae60)";
+    else if(bg==="sunset") document.body.style.background = "linear-gradient(135deg,#ff512f,#f09819,#ff9966)";
+    else if(bg==="custom"){
+        let img=localStorage.getItem("customBG");
+        if(img) document.body.style.background = "url("+img+") center/cover fixed";
+    }
+
+    // colors
+    document.documentElement.style.setProperty("--btnColor", bc);
+    document.documentElement.style.setProperty("--btnText", bt);
+    document.documentElement.style.setProperty("--fontColor", fc); 
+    
+    // Apply Table Colors
+    document.documentElement.style.setProperty("--tableRowOdd", trOdd);
+    document.documentElement.style.setProperty("--tableRowEven", trEven);
+
+    // Apply Table Text Styles
+    document.documentElement.style.setProperty("--tableFontSize", tfSize);
+    document.documentElement.style.setProperty("--tableFontWeight", tfWeight);
+    document.documentElement.style.setProperty("--tableFontStyle", tfStyle);
+    document.documentElement.style.setProperty("--tableFontFamily", tfFamily);
+
+    // font (General)
+    document.body.style.fontFamily = ft + ",Arial";
+
+    // ticker
+    document.getElementById("tickerText").textContent = tk;
+    
+    // Logo application
+    let logoImg = localStorage.getItem("logoImage");
+    let logoElement = document.getElementById("headerLogo");
+    if(logoImg) {
+        logoElement.src = logoImg;
+        logoElement.style.display = 'block';
+    } else {
+        logoElement.style.display = 'none';
+    }
+}
+applySettings();
+</script>
+
+</body>
+</html>
